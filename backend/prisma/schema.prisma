@@ -52,6 +52,7 @@ model User {
   preferences  AdminPreference?
 
   @@index([role, status])
+  @@index([role, createdAt])
 }
 
 model Internship {
@@ -71,6 +72,7 @@ model Internship {
 
   @@index([status, createdAt])
   @@index([companyId])
+  @@index([companyId, createdAt])
 }
 
 model Application {
@@ -91,6 +93,8 @@ model Application {
 
   @@unique([studentId, internshipId])
   @@index([status, createdAt])
+  @@index([studentId, createdAt])
+  @@index([internshipId, createdAt])
 }
 
 model Category {

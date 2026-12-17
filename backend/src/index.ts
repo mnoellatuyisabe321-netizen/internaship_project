@@ -2,6 +2,7 @@
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import swaggerUi from 'swagger-ui-express';
 import { ZodError } from 'zod';
 import { openApiSpec } from './openapi.js';
@@ -16,6 +17,7 @@ const port = Number(process.env.PORT || 4000);
 const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
 
 app.disable('x-powered-by');
+app.use(compression());
 app.use(cors({ origin: frontendOrigin, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());

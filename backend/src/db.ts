@@ -15,7 +15,9 @@ export async function ensureAdminAccount() {
     update: { name: 'Administrator', passwordHash, role: UserRole.ADMIN, status: 'ACTIVE' },
     create: { name: 'Administrator', email, passwordHash, role: UserRole.ADMIN, status: 'ACTIVE' },
   });
-  await prisma.category.createMany({ data: ['Software development','Cybersecurity','UI/UX design','Data analysis','Digital marketing','Business & admin'].map(name => ({ name })), skipDuplicates: true });
-  await prisma.skill.createMany({ data: ['React','TypeScript','Python','SQL','Figma','SEO','Excel','Cybersecurity'].map(name => ({ name })), skipDuplicates: true });
-  await prisma.adminPreference.upsert({ where: { adminId: admin.id }, create: { adminId: admin.id }, update: {} });
+  await Promise.all([
+    prisma.category.createMany({ data: ['Software development','Cybersecurity','UI/UX design','Data analysis','Digital marketing','Business & admin'].map(name => ({ name })), skipDuplicates: true }),
+    prisma.skill.createMany({ data: ['React','TypeScript','Python','SQL','Figma','SEO','Excel','Cybersecurity'].map(name => ({ name })), skipDuplicates: true }),
+    prisma.adminPreference.upsert({ where: { adminId: admin.id }, create: { adminId: admin.id }, update: {} }),
+  ]);
 }

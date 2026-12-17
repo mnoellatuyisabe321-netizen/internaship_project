@@ -8,6 +8,8 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireRole(UserRole.ADMIN));
 const personSelect = { id: true, name: true, email: true, phone: true, industry: true, skills: true, status: true, createdAt: true } as const;
+const applicationSelect = { id: true, status: true, createdAt: true, internshipId: true, cvName: true, letterName: true, student: { select: { name: true, email: true, phone: true } }, internship: { select: { title: true, companyName: true } } } as const;
+const internshipSelect = { id: true, title: true, companyName: true, companyId: true, category: true, location: true, deadline: true, description: true, status: true, company: { select: { email: true } }, _count: { select: { applications: true } } } as const;
 const dateValue = (value: Date | string) => new Date(value).toISOString().slice(0, 10);
 const userStatus = (value: AccountStatus) => value === 'ACTIVE' ? 'Active' : value === 'PENDING' ? 'Pending' : value === 'REJECTED' ? 'Rejected' : 'Inactive';
 const roleCompany = (value: AccountStatus) => value === 'ACTIVE' ? 'Verified' : value === 'REJECTED' ? 'Rejected' : 'Pending';
@@ -26,8 +28,8 @@ adminRouter.get('/overview', async (_req, res) => {
     prisma.internship.count(), prisma.application.count(),
     prisma.user.count({ where: { role: UserRole.COMPANY, status: 'PENDING' } }),
     prisma.internship.count({ where: { status: 'PENDING' } }), prisma.application.count({ where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
-    prisma.application.findMany({ take: 5, orderBy: { createdAt: 'desc' }, include: { student: true, internship: true } }),
-    prisma.internship.findMany({ take: 5, orderBy: { createdAt: 'desc' }, include: { company: true, _count: { select: { applications: true } } } }),
+    prisma.application.findMany({ take: 5, orderBy: { createdAt: 'desc' }, select: applicationSelect }),
+    prisma.internship.findMany({ take: 5, orderBy: { createdAt: 'desc' }, select: internshipSelect }),
   ]);
   res.json({ stats: { students, companies, internships, applications, pendingCompanies, pendingInternships, pendingApplications }, recentApplications: recentApplications.map(applicationRow), recentInternships: recentInternships.map(internshipRow) });
 });
@@ -89,32 +91,33 @@ adminRouter.patch('/companies/:id/status', async (req, res) => {
 adminRouter.delete('/companies/:id', async (req, res) => { await prisma.user.deleteMany({ where: { id: req.params.id, role: UserRole.COMPANY } }); res.status(204).end(); });
 
 adminRouter.get('/internships', async (_req, res) => {
-  const rows = await prisma.internship.findMany({ orderBy: { createdAt: 'desc' }, include: { company: true, _count: { select: { applications: true } } } });
+  const rows = await prisma.internship.findMany({ orderBy: { createdAt: 'desc' }, select: internshipSelect });
   res.json({ internships: rows.map(internshipRow) });
 });
 adminRouter.post('/internships', async (req, res) => {
   const parsed = internshipInput.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Check internship details.' });
   const input = parsed.data; const company = input.companyId ? await prisma.user.findFirst({ where: { id: input.companyId, role: UserRole.COMPANY } }) : await prisma.user.findFirst({ where: { name: input.company, role: UserRole.COMPANY } });
-  const row = await prisma.internship.create({ data: { title: input.title, companyName: input.company, companyId: company?.id || null, category: input.category, location: input.location, deadline: new Date(input.deadline + 'T12:00:00Z'), description: input.description || '', status: internshipStatuses[input.status || (company ? 'Pending' : 'Active')] }, include: { company: true, _count: { select: { applications: true } } } });
+  const row = await prisma.internship.create({ data: { title: input.title, companyName: input.company, companyId: company?.id || null, category: input.category, location: input.location, deadline: new Date(input.deadline + 'T12:00:00Z'), description: input.description || '', status: internshipStatuses[input.status || (company ? 'Pending' : 'Active')] }, select: internshipSelect });
   res.status(201).json({ internship: internshipRow(row) });
 });
 adminRouter.patch('/internships/:id', async (req, res) => {
   const parsed = internshipInput.partial().safeParse(req.body); if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Check internship details.' });
   const d = parsed.data; const company = d.company ? await prisma.user.findFirst({ where: { name: d.company, role: UserRole.COMPANY } }) : null;
-  try { const row = await prisma.internship.update({ where: { id: req.params.id }, data: { ...(d.title ? { title: d.title } : {}), ...(d.company ? { companyName: d.company, companyId: company?.id || null } : {}), ...(d.category ? { category: d.category } : {}), ...(d.location ? { location: d.location } : {}), ...(d.deadline ? { deadline: new Date(d.deadline + 'T12:00:00Z') } : {}), ...(d.description !== undefined ? { description: d.description } : {}), ...(d.status ? { status: internshipStatuses[d.status] } : {}) }, include: { company: true, _count: { select: { applications: true } } } }); res.json({ internship: internshipRow(row) }); }
+  try { const row = await prisma.internship.update({ where: { id: req.params.id }, data: { ...(d.title ? { title: d.title } : {}), ...(d.company ? { companyName: d.company, companyId: company?.id || null } : {}), ...(d.category ? { category: d.category } : {}), ...(d.location ? { location: d.location } : {}), ...(d.deadline ? { deadline: new Date(d.deadline + 'T12:00:00Z') } : {}), ...(d.description !== undefined ? { description: d.description } : {}), ...(d.status ? { status: internshipStatuses[d.status] } : {}) }, select: internshipSelect }); res.json({ internship: internshipRow(row) }); }
   catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') return res.status(404).json({ error: 'Internship not found.' }); throw e; }
 });
 adminRouter.delete('/internships/:id', async (req, res) => { await prisma.internship.deleteMany({ where: { id: req.params.id } }); res.status(204).end(); });
 
-adminRouter.get('/applications', async (_req, res) => {
-  const rows = await prisma.application.findMany({ orderBy: { createdAt: 'desc' }, include: { student: true, internship: true } });
+adminRouter.get('/applications', async (req, res) => {
+  const internshipId = typeof req.query.internshipId === 'string' ? req.query.internshipId : undefined;
+  const rows = await prisma.application.findMany({ where: internshipId ? { internshipId } : undefined, orderBy: { createdAt: 'desc' }, select: applicationSelect });
   res.json({ applications: rows.map(applicationRow) });
 });
 adminRouter.patch('/applications/:id/status', async (req, res) => {
   const parsed = z.object({ status: z.enum(['Submitted', 'Under Review', 'Shortlisted', 'Accepted', 'Rejected']) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Choose a valid application status.' });
-  const row = await prisma.application.update({ where: { id: req.params.id }, data: { status: appStatuses[parsed.data.status] }, include: { student: true, internship: true } });
+  const row = await prisma.application.update({ where: { id: req.params.id }, data: { status: appStatuses[parsed.data.status] }, select: applicationSelect });
   res.json({ application: applicationRow(row) });
 });
 
@@ -143,7 +146,7 @@ adminRouter.get('/reports/:type', async (req, res) => {
   const type = req.params.type.toLowerCase();
   if (type === 'students') return res.json({ rows: (await prisma.user.findMany({ where: { role: UserRole.STUDENT }, orderBy: { createdAt: 'desc' }, select: personSelect })).map(studentRow) });
   if (type === 'companies') return res.json({ rows: (await prisma.user.findMany({ where: { role: UserRole.COMPANY }, orderBy: { createdAt: 'desc' }, select: personSelect })).map(companyRow) });
-  if (type === 'internships') return res.json({ rows: (await prisma.internship.findMany({ include: { company: true, _count: { select: { applications: true } } }, orderBy: { createdAt: 'desc' } })).map(internshipRow) });
-  if (type === 'applications') return res.json({ rows: (await prisma.application.findMany({ include: { student: true, internship: true }, orderBy: { createdAt: 'desc' } })).map(applicationRow) });
+  if (type === 'internships') return res.json({ rows: (await prisma.internship.findMany({ select: internshipSelect, orderBy: { createdAt: 'desc' } })).map(internshipRow) });
+  if (type === 'applications') return res.json({ rows: (await prisma.application.findMany({ select: applicationSelect, orderBy: { createdAt: 'desc' } })).map(applicationRow) });
   return res.status(404).json({ error: 'Report type not found.' });
 });

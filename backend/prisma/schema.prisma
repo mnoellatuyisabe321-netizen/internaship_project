@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  COMPANY
+  ADMIN
+}
+
+enum AccountStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  INACTIVE
+}
+
+enum InternshipStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  CLOSED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  phone        String?
+  passwordHash String
+  role         UserRole      @default(STUDENT)
+  status       AccountStatus @default(ACTIVE)
+  industry     String?
+  skills       String[]      @default([])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  internships  Internship[]  @relation("CompanyInternships")
+  applications Application[] @relation("StudentApplications")
+  preferences  AdminPreference?
+
+  @@index([role, status])
+}
+
+model Internship {
+  id          String           @id @default(cuid())
+  title       String
+  companyName String
+  companyId   String?
+  company     User?            @relation("CompanyInternships", fields: [companyId], references: [id], onDelete: SetNull)
+  category    String
+  location    String
+  description String           @db.Text
+  deadline    DateTime
+  status      InternshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  applications Application[]
+
+  @@index([status, createdAt])
+  @@index([companyId])
+}
+
+model Application {
+  id           String            @id @default(cuid())
+  studentId    String
+  student      User              @relation("StudentApplications", fields: [studentId], references: [id], onDelete: Cascade)
+  internshipId String
+  internship   Internship        @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+  status       ApplicationStatus @default(SUBMITTED)
+  cvUrl        String
+  cvPublicId   String
+  cvName       String
+  letterUrl    String
+  letterPublicId String
+  letterName   String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@unique([studentId, internshipId])
+  @@index([status, createdAt])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model Skill {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model AdminPreference {
+  id            String   @id @default(cuid())
+  adminId       String   @unique
+  admin         User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  emailAlerts   Boolean  @default(true)
+  weeklySummary Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+}

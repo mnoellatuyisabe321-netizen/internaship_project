@@ -1,4 +1,4 @@
-﻿import { Router, type Response } from 'express';
+import { Router, type Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Prisma, UserRole } from '@prisma/client';
@@ -24,7 +24,7 @@ function setSession(res: Response, userId: string, remember = true) {
   res.cookie('findinternship_session', token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     path: '/',
     ...(remember ? { maxAge: 7 * 24 * 60 * 60 * 1000 } : {}),
   });
@@ -68,6 +68,6 @@ authRouter.post('/login', async (req, res) => {
 
 authRouter.get('/me', requireAuth, (req, res) => res.json({ user: req.user && publicUser(req.user) }));
 authRouter.post('/logout', (_req, res) => {
-  res.clearCookie('findinternship_session', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });
+  res.clearCookie('findinternship_session', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax', path: '/' });
   res.status(204).end();
 });

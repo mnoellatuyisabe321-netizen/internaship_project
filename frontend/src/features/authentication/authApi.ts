@@ -1,8 +1,9 @@
-﻿export type AuthRole = 'student' | 'company' | 'admin';
+export type AuthRole = 'student' | 'company' | 'admin';
 export type AuthUser = { id: string; email: string; name: string; role: AuthRole; status: string; phone?: string | null; industry?: string | null };
+import { apiUrl } from '../../lib/api';
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'include',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },

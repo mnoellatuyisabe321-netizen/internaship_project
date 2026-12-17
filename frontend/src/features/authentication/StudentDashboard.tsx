@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BriefcaseBusiness, CheckCircle2, Clock3, GraduationCap, ShieldCheck, XCircle } from 'lucide-react';
 import { authApi, cacheAuthUser, type AuthUser } from './authApi';
 import type { ApplicationView } from '../application/applicationTypes';
+import { apiUrl } from '../../lib/api';
 
 function Decision({ status }: { status: ApplicationView['status'] }) {
   const approved = status === 'Accepted';
@@ -26,7 +27,7 @@ export default function StudentDashboard() {
     authApi.me().then(({ user: current }) => {
       if (active) { cacheAuthUser(current); setUser(current); }
     }).catch(() => undefined);
-    fetch('/api/applications/mine', { credentials: 'include' })
+    fetch(apiUrl('/api/applications/mine'), { credentials: 'include' })
       .then(async response => {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || 'Could not load your applications.');

@@ -1,4 +1,4 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -14,13 +14,24 @@ import { companyRouter, internshipRouter } from './routes/internships.js';
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
-const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+
+const allowedFrontendOrigins = new Set((process.env.FRONTEND_ORIGIN || 'http://localhost:5173').split(',').map((origin) => origin.trim()).filter(Boolean));
 
 app.disable('x-powered-by');
 app.use(compression());
-app.use(cors({ origin: frontendOrigin, credentials: true }));
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedFrontendOrigins.has(origin)), credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
+if (process.env.VERCEL) {
+  let initialization: Promise<void> | undefined;
+  app.use((_req, _res, next) => {
+    initialization ??= prisma.$connect().then(() => ensureAdminAccount()).catch((error) => {
+      initialization = undefined;
+      throw error;
+    });
+    initialization.then(() => next(), next);
+  });
+}
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.get('/api/openapi.json', (_req, res) => res.json(openApiSpec));
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, { swaggerOptions: { persistAuthorization: true }, customSiteTitle: 'Find Internship API Documentation' }));
@@ -41,10 +52,14 @@ async function start() {
   app.listen(port, () => console.log(`Find Internship API listening at http://localhost:${port}`));
 }
 
-start().catch((error) => {
-  console.error('Backend startup failed. Check DATABASE_URL and ADMIN_* values in backend/.env.', error);
-  process.exitCode = 1;
-});
+export default app;
 
-process.on('SIGINT', async () => { await prisma.$disconnect(); process.exit(0); });
-process.on('SIGTERM', async () => { await prisma.$disconnect(); process.exit(0); });
+if (!process.env.VERCEL) {
+  start().catch((error) => {
+    console.error('Backend startup failed. Check DATABASE_URL and ADMIN_* values in backend/.env.', error);
+    process.exitCode = 1;
+  });
+
+  process.on('SIGINT', async () => { await prisma.$disconnect(); process.exit(0); });
+  process.on('SIGTERM', async () => { await prisma.$disconnect(); process.exit(0); });
+}

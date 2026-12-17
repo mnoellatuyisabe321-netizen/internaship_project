@@ -29,4 +29,4 @@ The frontend production build reads VITE_API_BASE_URL from frontend/.env.product
 - Swagger UI: `http://localhost:4000/api/docs`
 - OpenAPI JSON: `http://localhost:4000/api/openapi.json`
 
-The OpenAPI document describes implemented routes, request bodies, roles, Bearer and cookie authentication, success/error messages, and application document uploads. In Swagger UI, call `POST /api/auth/login`, copy the returned `token`, select **Authorize**, and paste the token to call protected routes. The web frontend continues to use the HTTP-only session cookie.
+The OpenAPI document describes implemented routes, request bodies, roles, Bearer and cookie authentication, success/error messages, and application document uploads. In Swagger UI, call `POST /api/auth/login`, copy the returned `token`, select **Authorize**, and paste the token to call protected routes. The web frontend continues to use the HTTP-only session cookie. To edit a student, run `GET /api/admin/students/{id}` first, then use its returned fields in `PATCH /api/admin/students/{id}`. The password is write-only and can be replaced, but is never returned.

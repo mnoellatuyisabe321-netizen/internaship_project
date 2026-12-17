@@ -18,6 +18,7 @@ const companyRow = (u: any) => ({ id: u.id, name: u.name, email: u.email, phone:
 const internshipRow = (i: any) => ({ id: i.id, title: i.title, company: i.companyName, companyEmail: i.company?.email || '', companyId: i.companyId, category: i.category, location: i.location, deadline: dateValue(i.deadline), description: i.description, status: i.status[0] + i.status.slice(1).toLowerCase(), applications: i._count?.applications || 0 });
 const applicationRow = (a: any) => ({ id: a.id, student: a.student.name, email: a.student.email, phone: a.student.phone || '', internship: a.internship.title, internshipId: a.internshipId, company: a.internship.companyName, date: dateValue(a.createdAt), status: a.status.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (c: string) => c.toUpperCase()), cv: { name: a.cvName, dataUrl: '/api/applications/' + a.id + '/documents/cv' }, letter: { name: a.letterName, dataUrl: '/api/applications/' + a.id + '/documents/letter' } });
 const accountInput = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().transform(v => v.toLowerCase()), phone: z.string().trim().min(7).max(30).optional().or(z.literal('')), password: z.string().min(8).max(72).optional(), status: z.enum(['Active', 'Inactive', 'Pending', 'Rejected']).optional(), industry: z.string().trim().max(100).optional(), skills: z.array(z.string().trim().min(1).max(60)).max(40).optional() });
+const studentInput = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().transform(v => v.toLowerCase()), phone: z.string().trim().min(7).max(30).optional().or(z.literal('')), password: z.string().min(8).max(72).optional(), status: z.enum(['Active', 'Inactive', 'Pending', 'Rejected']).optional(), skills: z.array(z.string().trim().min(1).max(60)).max(40).optional() });
 const internshipInput = z.object({ title: z.string().trim().min(2).max(160), company: z.string().trim().min(2).max(160), companyId: z.string().optional(), category: z.string().trim().min(2).max(100), location: z.string().trim().min(2).max(160), deadline: z.string().min(8), description: z.string().trim().max(10000).optional(), status: z.enum(['Active', 'Pending', 'Rejected', 'Closed']).optional() });
 const appStatuses: Record<string, ApplicationStatus> = { Submitted: 'SUBMITTED', 'Under Review': 'UNDER_REVIEW', Shortlisted: 'SHORTLISTED', Accepted: 'ACCEPTED', Rejected: 'REJECTED' };
 const internshipStatuses: Record<string, InternshipStatus> = { Active: 'ACTIVE', Pending: 'PENDING', Rejected: 'REJECTED', Closed: 'CLOSED' };
@@ -38,20 +39,25 @@ adminRouter.get('/students', async (_req, res) => {
   const rows = await prisma.user.findMany({ where: { role: UserRole.STUDENT }, orderBy: { createdAt: 'desc' }, select: personSelect });
   res.json({ students: rows.map(studentRow) });
 });
+adminRouter.get('/students/:id', async (req, res) => {
+  const row = await prisma.user.findFirst({ where: { id: req.params.id, role: UserRole.STUDENT }, select: personSelect });
+  if (!row) return res.status(404).json({ error: 'Student not found.' });
+  return res.json({ student: studentRow(row) });
+});
 adminRouter.post('/students', async (req, res) => {
-  const parsed = accountInput.extend({ password: z.string().min(8).max(72) }).safeParse(req.body);
+  const parsed = studentInput.extend({ password: z.string().min(8).max(72) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Check student details.' });
   try {
-    const u = await prisma.user.create({ data: { name: parsed.data.name, email: parsed.data.email, phone: parsed.data.phone || null, passwordHash: await bcrypt.hash(parsed.data.password, 12), role: UserRole.STUDENT, status: parsed.data.status === 'Inactive' ? 'INACTIVE' : 'ACTIVE', skills: parsed.data.skills || [] }, select: personSelect });
+    const u = await prisma.user.create({ data: { name: parsed.data.name, email: parsed.data.email, phone: parsed.data.phone || null, passwordHash: await bcrypt.hash(parsed.data.password, 12), role: UserRole.STUDENT, status: parsed.data.status === undefined ? 'ACTIVE' : ({ Active: 'ACTIVE', Inactive: 'INACTIVE', Pending: 'PENDING', Rejected: 'REJECTED' } as const)[parsed.data.status], skills: parsed.data.skills || [] }, select: personSelect });
     res.status(201).json({ student: studentRow(u) });
   } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return res.status(409).json({ error: 'An account already uses this email.' }); throw e; }
 });
 adminRouter.patch('/students/:id', async (req, res) => {
-  const parsed = accountInput.partial().safeParse(req.body);
+  const parsed = studentInput.partial().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Check student details.' });
   const data = parsed.data;
   try {
-    const u = await prisma.user.update({ where: { id: req.params.id, role: UserRole.STUDENT }, data: { ...(data.name !== undefined ? { name: data.name } : {}), ...(data.email !== undefined ? { email: data.email } : {}), ...(data.phone !== undefined ? { phone: data.phone || null } : {}), ...(data.skills !== undefined ? { skills: data.skills } : {}), ...(data.status !== undefined ? { status: data.status === 'Active' ? 'ACTIVE' : 'INACTIVE' } : {}) }, select: personSelect });
+    const u = await prisma.user.update({ where: { id: req.params.id, role: UserRole.STUDENT }, data: { ...(data.name !== undefined ? { name: data.name } : {}), ...(data.email !== undefined ? { email: data.email } : {}), ...(data.phone !== undefined ? { phone: data.phone || null } : {}), ...(data.skills !== undefined ? { skills: data.skills } : {}), ...(data.status !== undefined ? { status: ({ Active: 'ACTIVE', Inactive: 'INACTIVE', Pending: 'PENDING', Rejected: 'REJECTED' } as const)[data.status] } : {}), ...(data.password !== undefined ? { passwordHash: await bcrypt.hash(data.password, 12) } : {}) }, select: personSelect });
     res.json({ student: studentRow(u) });
   } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') return res.status(404).json({ error: 'Student not found.' }); if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return res.status(409).json({ error: 'That email is already in use.' }); throw e; }
 });

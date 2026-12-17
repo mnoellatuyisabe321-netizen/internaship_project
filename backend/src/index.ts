@@ -4,6 +4,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import swaggerUi from 'swagger-ui-express';
+import { createRequire } from 'node:module';
 import { ZodError } from 'zod';
 import { openApiSpec } from './openapi.js';
 import { ensureAdminAccount, prisma } from './db.js';
@@ -38,6 +39,17 @@ if (process.env.VERCEL) {
 app.get('/', (_req, res) => res.type('text/plain').send('===== SUCCESS BACKEND WORK !!!👌👌======='));
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.get('/api/openapi.json', (_req, res) => res.json(openApiSpec));
+const require = createRequire(import.meta.url);
+const swaggerAssetFiles = {
+  '/api/docs/swagger-ui.css': require.resolve('swagger-ui-dist/swagger-ui.css'),
+  '/api/docs/swagger-ui-bundle.js': require.resolve('swagger-ui-dist/swagger-ui-bundle.js'),
+  '/api/docs/swagger-ui-standalone-preset.js': require.resolve('swagger-ui-dist/swagger-ui-standalone-preset.js'),
+  '/api/docs/favicon-16x16.png': require.resolve('swagger-ui-dist/favicon-16x16.png'),
+  '/api/docs/favicon-32x32.png': require.resolve('swagger-ui-dist/favicon-32x32.png'),
+};
+for (const [route, file] of Object.entries(swaggerAssetFiles)) {
+  app.get(route, (_req, res, next) => res.sendFile(file, (error) => { if (error) next(error); }));
+}
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, { swaggerOptions: { persistAuthorization: true }, customSiteTitle: 'Find Internship API Documentation' }));
 app.use('/api/auth', authRouter);
 app.use('/api/admin', adminRouter);

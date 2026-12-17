@@ -39,6 +39,34 @@ adminRouter.get('/students', async (_req, res) => {
   const rows = await prisma.user.findMany({ where: { role: UserRole.STUDENT }, orderBy: { createdAt: 'desc' }, select: personSelect });
   res.json({ students: rows.map(studentRow) });
 });
+// Email-based management endpoints avoid needing callers to copy database IDs.
+adminRouter.get('/students/by-email', async (req, res) => {
+  const parsed = z.string().trim().email().safeParse(req.query.email);
+  if (!parsed.success) return res.status(400).json({ error: 'Provide a valid student email address.' });
+  const row = await prisma.user.findFirst({ where: { email: parsed.data.toLowerCase(), role: UserRole.STUDENT }, select: personSelect });
+  if (!row) return res.status(404).json({ error: 'Student not found for that email address.' });
+  return res.json({ student: studentRow(row) });
+});
+adminRouter.patch('/students/by-email', async (req, res) => {
+  const email = z.string().trim().email().safeParse(req.query.email);
+  if (!email.success) return res.status(400).json({ error: 'Provide the current email address of the student to update.' });
+  const parsed = studentInput.partial().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Check student details.' });
+  const existing = await prisma.user.findFirst({ where: { email: email.data.toLowerCase(), role: UserRole.STUDENT }, select: { id: true } });
+  if (!existing) return res.status(404).json({ error: 'Student not found for that email address.' });
+  const data = parsed.data;
+  try {
+    const u = await prisma.user.update({ where: { id: existing.id }, data: { ...(data.name !== undefined ? { name: data.name } : {}), ...(data.email !== undefined ? { email: data.email } : {}), ...(data.phone !== undefined ? { phone: data.phone || null } : {}), ...(data.skills !== undefined ? { skills: data.skills } : {}), ...(data.status !== undefined ? { status: ({ Active: 'ACTIVE', Inactive: 'INACTIVE', Pending: 'PENDING', Rejected: 'REJECTED' } as const)[data.status] } : {}), ...(data.password !== undefined ? { passwordHash: await bcrypt.hash(data.password, 12) } : {}) }, select: personSelect });
+    return res.json({ message: 'Student updated successfully.', student: studentRow(u) });
+  } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return res.status(409).json({ error: 'That email is already in use.' }); throw e; }
+});
+adminRouter.delete('/students/by-email', async (req, res) => {
+  const parsed = z.string().trim().email().safeParse(req.query.email);
+  if (!parsed.success) return res.status(400).json({ error: 'Provide a valid student email address.' });
+  const result = await prisma.user.deleteMany({ where: { email: parsed.data.toLowerCase(), role: UserRole.STUDENT } });
+  if (!result.count) return res.status(404).json({ error: 'Student not found for that email address.' });
+  return res.status(200).json({ message: 'Student deleted successfully.' });
+});
 adminRouter.get('/students/:id', async (req, res) => {
   const row = await prisma.user.findFirst({ where: { id: req.params.id, role: UserRole.STUDENT }, select: personSelect });
   if (!row) return res.status(404).json({ error: 'Student not found.' });

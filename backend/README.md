@@ -22,7 +22,7 @@ Create two Vercel projects from this repository. Set the frontend project Root D
 
 Set these backend project environment variables in Vercel (do not commit secrets): DATABASE_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, and FRONTEND_ORIGIN. Set FRONTEND_ORIGIN to the exact deployed frontend origin, such as https://your-frontend.vercel.app (no trailing slash). Multiple origins may be comma-separated.
 
-The frontend production build reads VITE_API_BASE_URL from frontend/.env.production, currently set to https://intern01.vercel.app. Keep this equal to the backend deployment URL. After changing either Vercel project settings or code, redeploy the project.
+The frontend production build reads VITE_API_BASE_URL from frontend/.env.production, currently set to https://intern00.vercel.app. Keep this equal to the backend deployment URL. After changing either Vercel project settings or code, redeploy the project.
 
 ## API documentation
 

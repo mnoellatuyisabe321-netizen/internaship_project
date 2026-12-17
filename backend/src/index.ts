@@ -15,7 +15,10 @@ import { companyRouter, internshipRouter } from './routes/internships.js';
 const app = express();
 const port = Number(process.env.PORT || 4000);
 
-const allowedFrontendOrigins = new Set((process.env.FRONTEND_ORIGIN || 'http://localhost:5173').split(',').map((origin) => origin.trim()).filter(Boolean));
+const allowedFrontendOrigins = new Set([
+  'https://intern01.vercel.app',
+  ...(process.env.FRONTEND_ORIGIN || 'http://localhost:5173').split(',').map((origin) => origin.trim()).filter(Boolean),
+]);
 
 app.disable('x-powered-by');
 app.use(compression());
@@ -32,6 +35,7 @@ if (process.env.VERCEL) {
     initialization.then(() => next(), next);
   });
 }
+app.get('/', (_req, res) => res.type('text/plain').send('===== SUCCESS BACKEND WORK !!!👌👌======='));
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.get('/api/openapi.json', (_req, res) => res.json(openApiSpec));
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, { swaggerOptions: { persistAuthorization: true }, customSiteTitle: 'Find Internship API Documentation' }));

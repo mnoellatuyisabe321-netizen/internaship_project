@@ -55,7 +55,7 @@ adminRouter.patch('/students/:id', async (req, res) => {
     res.json({ student: studentRow(u) });
   } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') return res.status(404).json({ error: 'Student not found.' }); if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return res.status(409).json({ error: 'That email is already in use.' }); throw e; }
 });
-adminRouter.delete('/students/:id', async (req, res) => { await prisma.user.deleteMany({ where: { id: req.params.id, role: UserRole.STUDENT } }); res.status(204).end(); });
+adminRouter.delete('/students/:id', async (req, res) => { await prisma.user.deleteMany({ where: { id: req.params.id, role: UserRole.STUDENT } }); res.status(200).json({ message: 'Student deleted successfully.' }); });
 
 adminRouter.get('/companies', async (_req, res) => {
   const rows = await prisma.user.findMany({ where: { role: UserRole.COMPANY }, orderBy: { createdAt: 'desc' }, select: personSelect });
@@ -88,7 +88,7 @@ adminRouter.patch('/companies/:id/status', async (req, res) => {
   const u = await prisma.user.update({ where: { id: existing.id }, data: { status: parsed.data.status }, select: personSelect });
   res.json({ company: companyRow(u) });
 });
-adminRouter.delete('/companies/:id', async (req, res) => { await prisma.user.deleteMany({ where: { id: req.params.id, role: UserRole.COMPANY } }); res.status(204).end(); });
+adminRouter.delete('/companies/:id', async (req, res) => { await prisma.user.deleteMany({ where: { id: req.params.id, role: UserRole.COMPANY } }); res.status(200).json({ message: 'Organisation deleted successfully.' }); });
 
 adminRouter.get('/internships', async (_req, res) => {
   const rows = await prisma.internship.findMany({ orderBy: { createdAt: 'desc' }, select: internshipSelect });
@@ -107,7 +107,7 @@ adminRouter.patch('/internships/:id', async (req, res) => {
   try { const row = await prisma.internship.update({ where: { id: req.params.id }, data: { ...(d.title ? { title: d.title } : {}), ...(d.company ? { companyName: d.company, companyId: company?.id || null } : {}), ...(d.category ? { category: d.category } : {}), ...(d.location ? { location: d.location } : {}), ...(d.deadline ? { deadline: new Date(d.deadline + 'T12:00:00Z') } : {}), ...(d.description !== undefined ? { description: d.description } : {}), ...(d.status ? { status: internshipStatuses[d.status] } : {}) }, select: internshipSelect }); res.json({ internship: internshipRow(row) }); }
   catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') return res.status(404).json({ error: 'Internship not found.' }); throw e; }
 });
-adminRouter.delete('/internships/:id', async (req, res) => { await prisma.internship.deleteMany({ where: { id: req.params.id } }); res.status(204).end(); });
+adminRouter.delete('/internships/:id', async (req, res) => { await prisma.internship.deleteMany({ where: { id: req.params.id } }); res.status(200).json({ message: 'Internship deleted successfully.' }); });
 
 adminRouter.get('/applications', async (req, res) => {
   const internshipId = typeof req.query.internshipId === 'string' ? req.query.internshipId : undefined;
@@ -136,7 +136,7 @@ adminRouter.patch('/taxonomy/:kind/:id', async (req, res) => {
   catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') return res.status(404).json({ error: 'Item not found.' }); throw e; }
 });
 adminRouter.delete('/taxonomy/:kind/:id', async (req, res) => {
-  if (req.params.kind === 'categories') await prisma.category.deleteMany({ where: { id: req.params.id } }); else if (req.params.kind === 'skills') await prisma.skill.deleteMany({ where: { id: req.params.id } }); else return res.status(404).json({ error: 'Taxonomy type not found.' }); res.status(204).end();
+  if (req.params.kind === 'categories') await prisma.category.deleteMany({ where: { id: req.params.id } }); else if (req.params.kind === 'skills') await prisma.skill.deleteMany({ where: { id: req.params.id } }); else return res.status(404).json({ error: 'Taxonomy type not found.' }); res.status(200).json({ message: 'Taxonomy item deleted successfully.' });
 });
 
 adminRouter.get('/settings', async (req, res) => { const prefs = await prisma.adminPreference.upsert({ where: { adminId: req.user!.id }, create: { adminId: req.user!.id }, update: {} }); res.json({ emailAlerts: prefs.emailAlerts, weeklySummary: prefs.weeklySummary, admin: { name: req.user!.name, email: req.user!.email } }); });

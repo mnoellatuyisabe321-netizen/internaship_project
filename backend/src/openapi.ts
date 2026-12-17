@@ -1,11 +1,12 @@
-const session = [{ sessionCookie: [] }];
+const session = [{ sessionCookie: [] }, { bearerAuth: [] }];
 const jsonBody = (schema: unknown, required = true) => ({ required, content: { 'application/json': { schema } } });
-const ok = { description: 'Request completed successfully.' };
-const invalid = { description: 'Invalid request body or route parameter.' };
-const unauthorized = { description: 'Authentication is required or the session has expired.' };
-const forbidden = { description: 'The signed-in account does not have access to this operation.' };
-const notFound = { description: 'The requested record was not found.' };
-const errorSchema = { type: 'object', properties: { error: { type: 'string' }, code: { type: 'string' } } };
+const ok = { description: 'Request completed successfully.', content: { 'application/json': { schema: { type: 'object', properties: { message: { type: 'string' } }, additionalProperties: true } } } };
+const errorSchema = { type: 'object', properties: { error: { type: 'string' }, message: { type: 'string' }, code: { type: 'string' } } };
+const errorContent = { content: { 'application/json': { schema: errorSchema } } };
+const invalid = { description: 'Invalid request body or route parameter.', ...errorContent };
+const unauthorized = { description: 'Authentication is required or the token or session has expired.', ...errorContent };
+const forbidden = { description: 'The signed-in account does not have access to this operation.', ...errorContent };
+const notFound = { description: 'The requested record was not found.', ...errorContent };
 const errorResponse = (description: string) => ({ description, content: { 'application/json': { schema: errorSchema } } });
 const idParam = [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }];
 const body = (schema: unknown) => jsonBody(schema);
@@ -19,7 +20,7 @@ export const openApiSpec: Record<string, any> = {
   info: {
     title: 'Find Internship API',
     version: '1.0.0',
-    description: 'REST API for Find Internship. It covers authentication, public internship listings, student applications and documents, organisation workspaces, and administrator management. Organisation sessions use an HTTP-only cookie. Company accounts must be activated by an administrator before sign-in; internship listings from active organisations publish immediately.',
+    description: 'REST API for Find Internship. It covers authentication, public internship listings, student applications and documents, organisation workspaces, and administrator management. Authentication supports HTTP-only cookies for the web app and Bearer JWT tokens for API clients and Swagger UI. Company accounts must be activated by an administrator before sign-in; internship listings from active organisations publish immediately.',
   },
   servers: [{ url: '/api', description: 'This backend server' }],
   tags: [
@@ -27,7 +28,7 @@ export const openApiSpec: Record<string, any> = {
     { name: 'Applications' }, { name: 'Organisation' }, { name: 'Administrator' },
   ],
   components: {
-    securitySchemes: { sessionCookie: { type: 'apiKey', in: 'cookie', name: 'findinternship_session', description: 'Set by POST /auth/login. The cookie is HTTP-only.' } },
+    securitySchemes: { sessionCookie: { type: 'apiKey', in: 'cookie', name: 'findinternship_session', description: 'Set automatically by POST /auth/login for the web app.' }, bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'Paste the token returned by POST /auth/login.' } },
     schemas: {
       Error: errorSchema,
       User: record({ id: string, name: string, email: string, role: { type: 'string', enum: ['student', 'company', 'admin'] }, status: string, phone: { type: 'string', nullable: true }, industry: { type: 'string', nullable: true } }),
@@ -53,9 +54,9 @@ export const openApiSpec: Record<string, any> = {
       },
     },
     '/auth/signup': { post: { tags: ['Authentication'], summary: 'Register a student or organisation', description: 'Student accounts are active immediately. Organisation accounts are created as Pending and cannot sign in until an administrator activates them.', requestBody: body({ $ref: '#/components/schemas/Signup' }), responses: { 201: ok, 400: errorResponse('Invalid signup details.'), 409: errorResponse('Email is already registered.') } } },
-    '/auth/login': { post: { tags: ['Authentication'], summary: 'Sign in and set session cookie', requestBody: body({ $ref: '#/components/schemas/Login' }), responses: { 200: { description: 'Signed in; sets the HTTP-only session cookie.' }, 400: invalid, 401: errorResponse('Email or password is incorrect.'), 403: errorResponse('Account is pending or inactive.') } } },
+    '/auth/login': { post: { tags: ['Authentication'], summary: 'Sign in and receive a Bearer token', requestBody: body({ $ref: '#/components/schemas/Login' }), responses: { 200: { description: 'Signed in successfully. Also sets the session cookie; copy the returned token to Authorize for Bearer access.', content: { 'application/json': { schema: { type: 'object', required: ['message', 'token', 'user'], properties: { message: { type: 'string', example: 'Signed in successfully.' }, token: { type: 'string' }, user: { $ref: '#/components/schemas/User' } } } } } }, 400: invalid, 401: errorResponse('Email or password is incorrect.'), 403: errorResponse('Account is pending or inactive.') } } },
     '/auth/me': { get: { tags: ['Authentication'], summary: 'Get the current account', security: session, responses: { 200: ok, 401: errorResponse('Sign in first.') } } },
-    '/auth/logout': { post: { tags: ['Authentication'], summary: 'Clear the current session', responses: { 204: { description: 'Session cookie cleared.' } } } },
+    '/auth/logout': { post: { tags: ['Authentication'], summary: 'Clear the current session', responses: { 200: ok } } },
     '/internships/stats': { get: { tags: ['Internships'], summary: 'Get live platform totals', responses: { 200: { description: 'Counts of active internships, active organisations, and active students.' } } } },
     '/internships': { get: { tags: ['Internships'], summary: 'List active public internships', responses: { 200: { description: 'Active listings from active organisations.' } } } },
     '/applications/mine': { get: { tags: ['Applications'], summary: 'List applications for the signed-in student', security: session, responses: { 200: ok, 401: unauthorized, 403: forbidden } } },
@@ -67,7 +68,7 @@ export const openApiSpec: Record<string, any> = {
     },
     '/company/internships/{id}': {
       patch: { tags: ['Organisation'], summary: 'Update an owned internship', security: session, parameters: idParam, requestBody: body({ $ref: '#/components/schemas/CompanyInternshipInput' }), responses: { 200: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound } },
-      delete: { tags: ['Organisation'], summary: 'Delete an owned internship', description: 'Permanently removes the listing, its applications, and uploaded application documents.', security: session, parameters: idParam, responses: { 204: { description: 'Internship and related applications removed.' }, 401: unauthorized, 403: forbidden, 404: notFound } },
+      delete: { tags: ['Organisation'], summary: 'Delete an owned internship', description: 'Permanently removes the listing, its applications, and uploaded application documents.', security: session, parameters: idParam, responses: { 200: ok, 401: unauthorized, 403: forbidden, 404: notFound } },
     },
     '/company/applications': { get: { tags: ['Organisation'], summary: 'List applications to the organisation internships', security: session, responses: { 200: ok, 401: unauthorized, 403: forbidden } } },
     '/company/applications/{id}/status': { patch: { tags: ['Organisation'], summary: 'Review an applicant', security: session, parameters: idParam, requestBody: body({ $ref: '#/components/schemas/CompanyApplicationStatus' }), responses: { 200: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound } } },
@@ -78,7 +79,7 @@ export const openApiSpec: Record<string, any> = {
     },
     '/admin/students/{id}': {
       patch: { tags: ['Administrator'], summary: 'Update a student', security: session, parameters: idParam, requestBody: jsonBody({ $ref: '#/components/schemas/StudentInput' }, false), responses: { 200: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound, 409: errorResponse('Email already exists.') } },
-      delete: { tags: ['Administrator'], summary: 'Delete a student', security: session, parameters: idParam, responses: { 204: { description: 'Student deleted.' }, 401: unauthorized, 403: forbidden } },
+      delete: { tags: ['Administrator'], summary: 'Delete a student', security: session, parameters: idParam, responses: { 200: ok, 401: unauthorized, 403: forbidden } },
     },
     '/admin/companies': {
       get: { tags: ['Administrator'], summary: 'List organisation accounts', security: session, responses: { 200: ok, 401: unauthorized, 403: forbidden } },
@@ -86,7 +87,7 @@ export const openApiSpec: Record<string, any> = {
     },
     '/admin/companies/{id}': {
       patch: { tags: ['Administrator'], summary: 'Update an organisation account', security: session, parameters: idParam, requestBody: jsonBody({ $ref: '#/components/schemas/CompanyInput' }, false), responses: { 200: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound } },
-      delete: { tags: ['Administrator'], summary: 'Delete an organisation account', security: session, parameters: idParam, responses: { 204: { description: 'Organisation account deleted.' }, 401: unauthorized, 403: forbidden } },
+      delete: { tags: ['Administrator'], summary: 'Delete an organisation account', security: session, parameters: idParam, responses: { 200: ok, 401: unauthorized, 403: forbidden } },
     },
     '/admin/companies/{id}/status': { patch: { tags: ['Administrator'], summary: 'Activate, reject, or pend an organisation account', security: session, parameters: idParam, requestBody: body({ type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['ACTIVE', 'REJECTED', 'PENDING'] } } }), responses: { 200: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound } } },
     '/admin/internships': {
@@ -95,7 +96,7 @@ export const openApiSpec: Record<string, any> = {
     },
     '/admin/internships/{id}': {
       patch: { tags: ['Administrator'], summary: 'Update an internship record', security: session, parameters: idParam, requestBody: jsonBody({ $ref: '#/components/schemas/InternshipInput' }, false), responses: { 200: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound } },
-      delete: { tags: ['Administrator'], summary: 'Delete an internship record', security: session, parameters: idParam, responses: { 204: { description: 'Internship deleted.' }, 401: unauthorized, 403: forbidden } },
+      delete: { tags: ['Administrator'], summary: 'Delete an internship record', security: session, parameters: idParam, responses: { 200: ok, 401: unauthorized, 403: forbidden } },
     },
     '/admin/applications': { get: { tags: ['Administrator'], summary: 'List all student applications', security: session, responses: { 200: ok, 401: unauthorized, 403: forbidden } } },
     '/admin/applications/{id}/status': { patch: { tags: ['Administrator'], summary: 'Set an application decision', security: session, parameters: idParam, requestBody: body({ $ref: '#/components/schemas/ApplicationStatus' }), responses: { 200: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound } } },
@@ -103,7 +104,7 @@ export const openApiSpec: Record<string, any> = {
     '/admin/taxonomy/{kind}': { post: { tags: ['Administrator'], summary: 'Create a category or skill', security: session, parameters: [{ name: 'kind', in: 'path', required: true, schema: { type: 'string', enum: ['categories', 'skills'] } }], requestBody: body({ $ref: '#/components/schemas/TaxonomyInput' }), responses: { 201: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound, 409: errorResponse('Item already exists.') } } },
     '/admin/taxonomy/{kind}/{id}': {
       patch: { tags: ['Administrator'], summary: 'Rename a category or skill', security: session, parameters: [...idParam, { name: 'kind', in: 'path', required: true, schema: { type: 'string', enum: ['categories', 'skills'] } }], requestBody: body({ $ref: '#/components/schemas/TaxonomyInput' }), responses: { 200: ok, 400: invalid, 401: unauthorized, 403: forbidden, 404: notFound } },
-      delete: { tags: ['Administrator'], summary: 'Delete a category or skill', security: session, parameters: [...idParam, { name: 'kind', in: 'path', required: true, schema: { type: 'string', enum: ['categories', 'skills'] } }], responses: { 204: { description: 'Taxonomy item deleted.' }, 401: unauthorized, 403: forbidden, 404: notFound } },
+      delete: { tags: ['Administrator'], summary: 'Delete a category or skill', security: session, parameters: [...idParam, { name: 'kind', in: 'path', required: true, schema: { type: 'string', enum: ['categories', 'skills'] } }], responses: { 200: ok, 401: unauthorized, 403: forbidden, 404: notFound } },
     },
     '/admin/settings': {
       get: { tags: ['Administrator'], summary: 'Get saved administrator preferences', security: session, responses: { 200: ok, 401: unauthorized, 403: forbidden } },

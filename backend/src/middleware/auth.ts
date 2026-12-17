@@ -8,7 +8,9 @@ declare global { namespace Express { interface Request { user?: AuthUser } } }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.cookies?.findinternship_session as string | undefined;
+    const authorization = req.get('authorization');
+    const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const token = bearerToken || (req.cookies?.findinternship_session as string | undefined);
     if (!token) return res.status(401).json({ error: 'Please sign in to continue.', code: 'UNAUTHENTICATED' });
     const payload = jwt.verify(token, process.env.JWT_SECRET!) as jwt.JwtPayload;
     if (typeof payload.sub !== 'string') return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });

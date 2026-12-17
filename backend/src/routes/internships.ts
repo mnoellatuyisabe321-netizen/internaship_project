@@ -38,7 +38,7 @@ companyRouter.delete('/internships/:id', async (req,res) => {
   if(!listing)return res.status(404).json({error:'Internship not found.'});
   await prisma.$transaction(async tx=>{await tx.application.deleteMany({where:{internshipId:listing.id}});await tx.internship.delete({where:{id:listing.id}})});
   await Promise.allSettled(listing.applications.flatMap(a=>[a.cvPublicId,a.letterPublicId].map(publicId=>cloudinary.uploader.destroy(publicId,{resource_type:'raw'}))));
-  res.status(204).end();
+  res.status(200).json({ message: 'Internship and related applications deleted successfully.' });
 });
 companyRouter.get('/applications', async (req,res)=>{const rows=await prisma.application.findMany({where:{internship:{companyId:req.user!.id}},select:applicationSelect,orderBy:{createdAt:'desc'}});res.json({applications:rows.map(appView)});});
 companyRouter.patch('/applications/:id/status', async (req,res)=>{const parsed=z.object({status:z.enum(['UNDER_REVIEW','SHORTLISTED','ACCEPTED','REJECTED'])}).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Choose a valid status.'});const result=await prisma.application.updateMany({where:{id:req.params.id,internship:{companyId:req.user!.id}},data:{status:parsed.data.status}});if(!result.count)return res.status(404).json({error:'Application not found.'});const row=await prisma.application.findUniqueOrThrow({where:{id:req.params.id},select:applicationSelect});res.json({application:appView(row)});});

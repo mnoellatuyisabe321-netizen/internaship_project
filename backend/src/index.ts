@@ -26,6 +26,20 @@ app.use(compression());
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedFrontendOrigins.has(origin)), credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
+app.use((_req, res, next) => {
+  const sendJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    if (body && typeof body === 'object' && !Array.isArray(body)) {
+      const payload = body as Record<string, unknown>;
+      const defaultMessage = res.statusCode >= 400
+        ? (typeof payload.error === 'string' ? payload.error : 'The request could not be completed.')
+        : 'Request completed successfully.';
+      return sendJson({ ...payload, message: typeof payload.message === 'string' ? payload.message : defaultMessage });
+    }
+    return sendJson(body);
+  }) as typeof res.json;
+  next();
+});
 if (process.env.VERCEL) {
   let initialization: Promise<void> | undefined;
   app.use((_req, _res, next) => {
